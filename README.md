@@ -53,7 +53,7 @@ The repository includes a multi-architecture GHCR image and `compose.example.yml
 
 1. Set the upstream address for the Music Server. If Music Server publishes port 8080 on the same Docker host, use `MUSIC_SERVER_UPSTREAM=host.docker.internal:8080`. The Compose file adds the Docker host-gateway alias automatically.
 2. Deploy `compose.example.yml` through Komodo or Docker Compose.
-3. By default, the Admin container binds only to `127.0.0.1:8090`. Configure the host's Nginx/Caddy reverse proxy to serve the Admin hostname over HTTPS and forward requests to `http://127.0.0.1:8090`.
+3. By default, the Admin container binds only to `127.0.0.1:8090`. Configure the host's Nginx/Caddy reverse proxy to serve the Admin hostname over HTTPS and forward requests to `http://127.0.0.1:8090`. An Nginx vhost example is provided at `deploy/nginx-admin.example.conf`; it also disables buffering for scan SSE and forwards the HTTPS scheme.
 4. Keep `/api/` on the same public HTTPS origin. The Admin container forwards it internally to Music Server, preserving the HttpOnly cookie and CSRF flow.
 5. Sign in with the existing server-owner account.
 
