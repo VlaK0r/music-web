@@ -13,7 +13,7 @@ COPY . .
 RUN npm run typecheck
 RUN npm run build
 
-FROM nginx:1.27-alpine AS runtime
+FROM nginx:stable-alpine AS runtime
 ENV MUSIC_SERVER_UPSTREAM=http://host.docker.internal:8080
 COPY --from=build /workspace/apps/admin/dist/ /usr/share/nginx/html/
 COPY apps/admin/nginx.conf.template /etc/nginx/templates/default.conf.template
