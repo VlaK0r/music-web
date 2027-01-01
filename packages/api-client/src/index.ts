@@ -135,7 +135,15 @@ export interface DatabaseStatus {
 export interface DatabaseCheckResult {
   status: "ok" | "failed";
   checked_at: string;
+  duration_ms: number;
   messages: string[];
+  last_success_at: string | null;
+}
+
+export interface DatabaseCheckStatus {
+  running: boolean;
+  started_at: string | null;
+  last_result: DatabaseCheckResult | null;
 }
 
 export interface ApiErrorPayload {
