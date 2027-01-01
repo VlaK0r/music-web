@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import {
   api, apiUrl, ApiError, getSession, login, logout,
-  type AdminOverview, type CurrentSession, type DatabaseCheckResult, type DatabaseStatus,
+  type AdminOverview, type CurrentSession, type DatabaseCheckStatus, type DatabaseStatus,
   type Device, type Library, type LibraryRoot, type Page, type ScanError, type ScanProgress,
   type ScanRun,
 } from "@music/api-client";
@@ -467,33 +467,70 @@ function DevicesView({ refreshKey, notify }: { refreshKey: number; notify: (valu
 
 function DatabaseView({ refreshKey, notify }: { refreshKey: number; notify: (value: Toast) => void }) {
   const [status, setStatus] = useState<DatabaseStatus | null>(null);
-  const [check, setCheck] = useState<DatabaseCheckResult | null>(null);
+  const [checkState, setCheckState] = useState<DatabaseCheckStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
-    try { setStatus(await api.get<DatabaseStatus>("/admin/database/status")); setError(""); }
-    catch (reason) { setError(errorText(reason)); }
-    finally { setLoading(false); }
-  }, []);
-  useEffect(() => { void load(); }, [load, refreshKey]);
-  const runCheck = async () => {
-    setChecking(true); setCheck(null);
     try {
-      const result = await api.post<DatabaseCheckResult>("/admin/database/check");
-      setCheck(result);
-      notify({ kind: result.status === "ok" ? "success" : "error", message: result.messages.join(" ") || ("Integrity check: " + result.status) });
-    } catch (reason) { notify({ kind: "error", message: errorText(reason) }); }
-    finally { setChecking(false); }
+      setStatus(await api.get<DatabaseStatus>("/admin/database/status"));
+      setError("");
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  const loadCheck = useCallback(async () => {
+    const result = await api.get<DatabaseCheckStatus>("/admin/database/check");
+    setCheckState(result);
+    setChecking(result.running);
+    return result;
+  }, []);
+  useEffect(() => {
+    void load();
+    void loadCheck().catch((reason) => setError(errorText(reason)));
+  }, [load, loadCheck, refreshKey]);
+  useEffect(() => {
+    if (!checking) return;
+    const timer = window.setInterval(() => {
+      void loadCheck().catch(() => {
+        // Keep polling after a transient network failure; the server owns the job.
+      });
+    }, 2500);
+    return () => window.clearInterval(timer);
+  }, [checking, loadCheck]);
+  const runCheck = async () => {
+    setChecking(true);
+    try {
+      const result = await api.post<DatabaseCheckStatus>("/admin/database/check");
+      setCheckState(result);
+      notify({ kind: "info", message: "Database integrity check started." });
+    } catch (reason) {
+      setChecking(false);
+      notify({ kind: "error", message: errorText(reason) });
+    }
   };
   if (loading) return <Loading />;
-  if (error || !status) return <ErrorBox error={error || "Database status unavailable."} retry={load} />;
+  if (error || !status) return <ErrorBox error={error || "Database status unavailable."} retry={() => { setError(""); void load(); void loadCheck().catch((reason) => setError(errorText(reason))); }} />;
+  const lastResult = checkState?.last_result || null;
   return <>
     <div className="db-summary">
       <div className="db-version"><span className="quick-icon green"><Database size={20} /></span><div><small>SCHEMA VERSION</small><b>v{status.schema_version}</b></div></div>
-      <div className="db-check"><div><b>Integrity check</b><small>SQLite integrity and foreign-key validation</small></div><button className="button secondary" onClick={() => void runCheck()} disabled={checking}>{checking ? <LoaderCircle className="spin" size={15} /> : <ShieldCheck size={15} />} Run check</button></div>
+      <div className="db-check"><div><b>Integrity check</b><small>Runs in the background; large libraries may take several minutes.</small></div><button className="button secondary" onClick={() => void runCheck()} disabled={checking || !!checkState?.running}>{checking ? <LoaderCircle className="spin" size={15} /> : <ShieldCheck size={15} />} {checking ? "Checking…" : "Run check"}</button></div>
     </div>
-    {check && <div className={check.status === "ok" ? "check-result check-ok" : "check-result check-failed"}><span>{check.status === "ok" ? <Check size={17} /> : <AlertCircle size={17} />}</span><div><b>Last check: {check.status}</b><small>{check.messages.join(" ")}</small></div><small>{fmtDate(check.checked_at)}</small></div>}
+    {checkState?.running && <div className="check-result check-running"><LoaderCircle className="spin" size={17} /><div><b>Integrity check running</b><small>Started {fmtDate(checkState.started_at)}. You can leave this page; the server will continue the check.</small></div></div>}
+    {lastResult && <div className={lastResult.status === "ok" ? "check-result check-ok" : "check-result check-failed"}>
+      <span>{lastResult.status === "ok" ? <Check size={17} /> : <AlertCircle size={17} />}</span>
+      <div>
+        <b>Latest check: {lastResult.status}</b>
+        {lastResult.messages.map((message, index) => <small key={index}>{message}</small>)}
+        <small>Duration: {fmtDuration(lastResult.duration_ms / 1000)}</small>
+        <small>Last successful check: {fmtDate(lastResult.last_success_at)}</small>
+      </div>
+      <small>{fmtDate(lastResult.checked_at)}</small>
+    </div>}
+    {!lastResult && !checkState?.running && <p className="notice"><AlertCircle size={15} /> No integrity check has been completed yet.</p>}
     <Panel><Heading title="Database migrations" description="Schema migrations embedded in this server build." />
       <div className="table-scroll"><table><thead><tr><th>VERSION</th><th>MIGRATION</th><th>STATE</th></tr></thead><tbody>
         {status.migrations.map((item) => <tr key={item.version}><td><code>{String(item.version).padStart(4, "0")}</code></td><td>{item.name}</td><td><span className={tone(item.applied ? "completed" : "pending")}>{item.applied ? "Applied" : "Pending"}</span></td></tr>)}
@@ -502,7 +539,6 @@ function DatabaseView({ refreshKey, notify }: { refreshKey: number; notify: (val
     <p className="notice"><AlertCircle size={15} /> Backup and restore controls are intentionally absent until the server has a tested recovery procedure. Do not copy only the live SQLite database file while the server is running.</p>
   </>;
 }
-
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
     const listener = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
