@@ -1,0 +1,22 @@
+services:
+  music-admin:
+    image: ghcr.io/vlak0r/music-web:latest
+    container_name: music-web-admin
+    restart: unless-stopped
+    environment:
+      MUSIC_SERVER_UPSTREAM: ${MUSIC_SERVER_UPSTREAM:-music-server:8080}
+    networks:
+      - music-server
+    ports:
+      - "${ADMIN_BIND_ADDRESS:-127.0.0.1}:${ADMIN_HTTP_PORT:-8090}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 4s
+      retries: 3
+      start_period: 5s
+
+networks:
+  music-server:
+    external: true
+    name: ${MUSIC_SERVER_DOCKER_NETWORK:-music-server_default}

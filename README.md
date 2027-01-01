@@ -47,6 +47,19 @@ Serve the Admin static files and reverse-proxy `/api/` to the Music Server throu
 
 Keep the Go server behind the trusted reverse proxy; do not expose its internal port directly to the public internet unless that is an intentional network design.
 
+## Run the container with Docker Compose / Komodo
+
+The repository includes a multi-architecture GHCR image and `compose.example.yml`.
+
+1. The Music Server Compose file has `name: music-server`, so its default network is `music-server_default`. Set `MUSIC_SERVER_DOCKER_NETWORK=music-server_default` (or the actual external network name if Komodo uses another project name).
+2. Keep `MUSIC_SERVER_UPSTREAM=music-server:8080`; this uses Docker DNS for the Music Server service inside the shared network. The Music Server can keep its host port bound to `127.0.0.1`; it does not need to be exposed on all host interfaces.
+3. Deploy `compose.example.yml` through Komodo or Docker Compose. The Admin container joins the existing Music Server network and binds only to `127.0.0.1:8090` on the host.
+4. Configure the host's Nginx/Caddy reverse proxy to serve the Admin hostname over HTTPS and forward requests to `http://127.0.0.1:8090`. An Nginx vhost example is provided at `deploy/nginx-admin.example.conf`; it disables buffering for scan SSE and forwards the HTTPS scheme.
+5. Keep `/api/` on the same public HTTPS origin. The Admin container forwards it internally to Music Server, preserving the HttpOnly cookie and CSRF flow.
+6. Sign in with the existing server-owner account.
+
+The publish workflow creates `ghcr.io/vlak0r/music-web:latest` for `linux/amd64` and `linux/arm64`. No Music Server database volume is mounted into this container.
+
 ## Admin MVP scope
 
 Implemented screens:
