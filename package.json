@@ -1,0 +1,13 @@
+{
+  "name": "music-web-workspace",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Browser workspace for Music Web and the owner-only Admin application",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev:admin": "npm run dev --workspace @music/admin",
+    "build": "npm run build --workspace @music/admin",
+    "typecheck": "npm run typecheck --workspace @music/admin"
+  },
+  "engines": { "node": ">=20" }
+}
