@@ -41,3 +41,35 @@ jobs:
           file: ./Dockerfile
           platforms: linux/amd64
           push: false
+          load: true
+          tags: music-web-admin:ci
+
+      - name: Validate Nginx configuration
+        run: |
+          docker run --rm \
+            --add-host host.docker.internal:host-gateway \
+            -e MUSIC_SERVER_UPSTREAM=host.docker.internal:8080 \
+            music-web-admin:ci nginx -t
+
+      - name: Smoke test Admin container
+        run: |
+          docker run -d --rm --name music-admin-smoke \
+            --add-host host.docker.internal:host-gateway \
+            -p 127.0.0.1:18090:8080 \
+            -e MUSIC_SERVER_UPSTREAM=host.docker.internal:8080 \
+            music-web-admin:ci
+          cleanup() { docker stop music-admin-smoke >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          ready=0
+          for attempt in $(seq 1 20); do
+            if curl --silent --fail http://127.0.0.1:18090/healthz >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" -eq 1
+          curl --silent --fail http://127.0.0.1:18090/ >/dev/null
+          curl --silent --fail --head http://127.0.0.1:18090/ | grep -iq '^content-security-policy:'
+          cleanup
+          trap - EXIT
